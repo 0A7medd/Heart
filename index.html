@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Love Heart</title>
+<style>
+  html, body { margin:0; height:100%; background:#050505; overflow:hidden; }
+  canvas { display:block; width:100vw; height:100vh; height:100dvh; cursor:pointer; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const WORDS = ["I love you","Seni seviyorum","Te amo","Je t'aime","Ich liebe dich",
+  "Ti amo","Eu te amo","사랑해","愛してる","我爱你","Я тебя люблю","S' ayapo",
+  "Ik hou van jou","Jag älskar dig","Kocham cię","ฉันรักเธอ","Anh yêu em",
+  "Aku cinta kamu","मैं तुमसे प्यार करता हूँ","بحبك"];
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+let items = [], start = 0, frame, nextFlash = 14800;
+
+function build() {
+  const W = canvas.clientWidth, H = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const s = Math.min(W / 37, H / 34);
+  const font = Math.max(6, s * 0.72);
+  const curve = [];
+  for (let i = 0; i < 400; i++) {
+    const t = i / 400 * Math.PI * 2;
+    curve.push({
+      x: W / 2 + s * 16 * Math.sin(t) ** 3,
+      y: H / 2 - s * (13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) - s * 2.5
+    });
+  }
+  const inside = (x, y) => {
+    let hit = false;
+    for (let i = 0, j = curve.length - 1; i < curve.length; j = i++) {
+      const a = curve[i], b = curve[j];
+      if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) hit = !hit;
+    }
+    return hit;
+  };
+
+  items = [];
+  const add = (x, y) => {
+    const text = WORDS[Math.floor(Math.random() * WORDS.length)];
+    const size = font * (0.85 + Math.random() * 0.3);
+    ctx.font = `bold ${size}px Arial, sans-serif`;
+    const w = ctx.measureText(text).width;
+    const clash = items.some(o =>
+      Math.abs(o.x - x) < (o.w + w) / 2 + 2 && Math.abs(o.y - y) < (o.size + size) / 2);
+    if (!clash) items.push({ x, y, w, size, text });
+  };
+
+  // 1) the outline, drawn in order
+  curve.forEach(p => add(p.x, p.y));
+  const outline = items.length;
+
+  // 2) fill the inside at random places
+  for (let i = 0; i < 9000; i++) {
+    const x = W / 2 + (Math.random() - 0.5) * s * 32;
+    const y = H / 2 + (Math.random() - 0.5) * s * 34;
+    if (inside(x, y)) add(x, y);
+  }
+
+  const fill = items.length - outline;
+  items.forEach((o, i) => {
+    o.at = i < outline ? i / outline * 5000 : 5000 + (i - outline) / fill * 9000;
+  });
+
+  cancelAnimationFrame(frame);
+  start = performance.now();
+  nextFlash = 14800;
+  frame = requestAnimationFrame(draw);
+}
+
+function draw(now) {
+  const time = now - start;
+  ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  // after the heart is complete, keep lighting up random words
+  if (time > nextFlash && items.length) {
+    items[Math.floor(Math.random() * items.length)].flash = time;
+    nextFlash = time + 120;
+  }
+  for (const o of items) {
+    const age = time - o.at;
+    if (age < 0) continue;
+    const since = o.flash === undefined ? age : time - o.flash;
+    const k = Math.min(since / 700, 1); // new or flashing word: white, then red
+    ctx.globalAlpha = Math.min(age / 200, 1);
+    ctx.fillStyle = `rgb(255, ${Math.round(235 - 180*k)}, ${Math.round(235 - 170*k)})`;
+    ctx.font = `bold ${o.size}px Arial, sans-serif`;
+    ctx.fillText(o.text, o.x, o.y);
+  }
+  frame = requestAnimationFrame(draw);
+}
+
+canvas.addEventListener("click", build);
+window.addEventListener("resize", build);
+build();
+</script>
+</body>
+</html>
